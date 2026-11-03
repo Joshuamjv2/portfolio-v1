@@ -20,7 +20,7 @@ export default function Navigation() {
   };
 
   const resumeUrl =
-    "https://drive.google.com/file/d/1KYyDplUa4tS5bTb2L7gOzIDF9yXxD24-/view?usp=sharing";
+    "https://drive.google.com/file/d/1Y9fY3UiDCuJMKpps2MwRGo9v9uv8O1R7/view?usp=sharing";
 
   return (
     <>
