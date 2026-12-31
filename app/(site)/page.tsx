@@ -134,7 +134,7 @@ export default async function HomePage() {
       {(photos.length > 0 || music.length > 0 || books.length > 0) && (
         <section id="life" className="pt-16 md:pt-20">
           <SectionHeading title={photos.length > 0 ? "Photography" : "Off the clock"} />
-          {photos.length > 0 && <PhotoCarousel photos={photos} moreHref={photographyLink(profile.photographyUrl)} />}
+          {photos.length > 0 && <PhotoCarousel photos={photos.slice(0, 12)} moreHref={photographyLink(profile.photographyUrl)} />}
           {(music.length > 0 || books.length > 0) && (
             <div className={`grid gap-5 md:grid-cols-2 ${photos.length > 0 ? "mt-10" : ""}`}>
               {music.length > 0 && (

@@ -2,17 +2,61 @@
 
 import { useId, useRef, useState, type ReactNode } from "react";
 import { createUpload } from "@/app/admin/actions";
+import { SmartImage } from "@/components/site/ui";
 
 export const inputCls =
   "w-full rounded-lg border border-line-2 bg-ink px-3 py-2.5 text-[15px] text-fg placeholder:text-faint/70 focus:border-accent focus:outline-none";
 
 export type UploadFolder = "photos" | "blog" | "projects" | "music";
 
-export async function uploadImage(file: File, folder: UploadFolder): Promise<string> {
+/** Photos uploaded in this session, so previews come from your computer instead of downloading the full file again. */
+const localCopies = new Map<string, string>();
+export const localCopy = (url: string) => localCopies.get(url) ?? url;
+
+const MAX_EDGE = 2560;
+
+/** Shrinks big photos in the browser: faster to upload, and far faster for visitors. Also drops hidden data such as GPS location. */
+async function shrink(file: File): Promise<File> {
+  if (file.type === "image/gif") return file; // could be animated
+  let bitmap: ImageBitmap;
+  try {
+    bitmap = await createImageBitmap(file);
+  } catch {
+    return file;
+  }
+  const scale = Math.min(1, MAX_EDGE / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(bitmap.width * scale);
+  canvas.height = Math.round(bitmap.height * scale);
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return file;
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close();
+  const encode = (type: string) => new Promise<Blob | null>((done) => canvas.toBlob(done, type, 0.88));
+  let blob = await encode("image/webp");
+  // Some browsers can't create WebP; JPEG is fine for photos that were JPEGs.
+  if (blob?.type !== "image/webp") blob = file.type === "image/jpeg" ? await encode("image/jpeg") : null;
+  if (!blob) return file;
+  if (scale === 1 && file.type !== "image/jpeg" && blob.size >= file.size) return file;
+  return new File([blob], file.name, { type: blob.type });
+}
+
+export async function uploadImage(original: File, folder: UploadFolder): Promise<string> {
+  const file = await shrink(original);
   const ticket = await createUpload({ name: file.name, type: file.type, size: file.size, folder });
   if (!ticket.ok) throw new Error(ticket.error);
-  const res = await fetch(ticket.uploadUrl, { method: "PUT", body: file, headers: { "Content-Type": file.type } });
-  if (!res.ok) throw new Error(`Upload failed (${res.status}). Check the R2 bucket's CORS settings in the README.`);
+  let res: Response;
+  try {
+    res = await fetch(ticket.uploadUrl, { method: "PUT", body: file, headers: { "Content-Type": file.type } });
+  } catch {
+    throw new Error(`Cloudflare blocked the upload. Check that the image bucket's CORS policy includes ${window.location.origin}, and that R2_ACCOUNT_ID and R2_BUCKET are right.`);
+  }
+  if (!res.ok) {
+    const code = (await res.text().catch(() => "")).match(/<Code>([^<]+)<\/Code>/)?.[1];
+    throw new Error(`Cloudflare refused the upload (${res.status}${code ? `, ${code}` : ""}). Check the R2 keys, bucket names and token permissions.`);
+  }
+  localCopies.set(ticket.publicUrl, URL.createObjectURL(file));
   return ticket.publicUrl;
 }
 
@@ -120,9 +164,8 @@ export function ImageField({ label, value, onChange, folder, help }: { label: st
       {(id) => (
         <div className="flex flex-col gap-2">
           <div className="flex gap-3">
-            <div className="h-16 w-24 flex-none overflow-hidden rounded-lg border border-line-2 bg-raised">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              {value && <img src={value} alt="" className="h-full w-full object-cover" />}
+            <div className="relative h-24 w-32 flex-none overflow-hidden rounded-lg border border-line-2 bg-white">
+              {value && <SmartImage key={value} src={localCopy(value)} alt="" sizes="128px" className="object-contain p-1" />}
             </div>
             <div className="flex min-w-0 flex-1 flex-col gap-2">
               <input id={id} value={value} onChange={(e) => onChange(e.target.value)} placeholder="https://… or /images/…" className={inputCls} />

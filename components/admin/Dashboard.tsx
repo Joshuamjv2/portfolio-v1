@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState, useTransition } from "react"
 import { logout, saveContent } from "@/app/admin/actions";
 import type { Content } from "@/lib/content/schema";
 import { BlogEditor } from "./BlogEditor";
-import { ImageField, LinesField, ListEditor, SelectField, slugify, TextArea, TextField, Toggle } from "./fields";
+import { ImageField, LinesField, ListEditor, SelectField, slugify, TextArea, TextField, Toggle, localCopy } from "./fields";
 
 const TABS = [
   { id: "blog", label: "Blog" },
@@ -21,7 +21,8 @@ const TABS = [
 ] as const;
 type Tab = (typeof TABS)[number]["id"];
 
-export function Dashboard({ initial, r2Ready }: { initial: Content; r2Ready: boolean }) {
+export function Dashboard({ initial, r2Problem }: { initial: Content; r2Problem: string }) {
+  const r2Ready = !r2Problem;
   const [content, setContent] = useState(initial);
   const [saved, setSaved] = useState(JSON.stringify(initial));
   const [tab, setTab] = useState<Tab>("blog");
@@ -61,8 +62,8 @@ export function Dashboard({ initial, r2Ready }: { initial: Content; r2Ready: boo
   const set = <K extends keyof Content>(key: K, value: Content[K]) => setContent((c) => ({ ...c, [key]: value }));
   // Saves each photo's pixel size so pages can reserve the right space without cropping.
   const sizePhoto = useCallback(
-    (src: string, width: number, height: number) =>
-      setContent((c) => ({ ...c, photos: c.photos.map((p) => (p.src === src && (p.width !== width || p.height !== height) ? { ...p, width, height } : p)) })),
+    (src: string, found: { width: number; height: number; blur: string }) =>
+      setContent((c) => ({ ...c, photos: c.photos.map((p) => (p.src === src ? { ...p, ...found } : p)) })),
     [],
   );
   const seriesOptions = ["", ...content.series.map((x) => x.slug)];
@@ -113,7 +114,7 @@ export function Dashboard({ initial, r2Ready }: { initial: Content; r2Ready: boo
       {!r2Ready && (
         <div className="mx-auto mt-4 max-w-[1400px] px-5">
           <p className="rounded-xl border border-warn-line bg-raised px-4 py-3 text-sm text-accent-2">
-            Cloudflare R2 isn&apos;t configured, so you can explore but not save or upload. Add the R2 environment variables from the README and redeploy.
+            {r2Problem} Until then you can look around, but not save or upload.
           </p>
         </div>
       )}
@@ -345,12 +346,12 @@ export function Dashboard({ initial, r2Ready }: { initial: Content; r2Ready: boo
                 items={content.photos}
                 onChange={(v) => set("photos", v)}
                 title={(p) => p.caption || p.alt}
-                make={() => ({ src: "", alt: "", caption: "", story: "", series: "", place: "", year: "", camera: "", lens: "", settings: "", width: 0, height: 0 })}
+                make={() => ({ src: "", alt: "", caption: "", story: "", series: "", place: "", year: "", camera: "", lens: "", settings: "", width: 0, height: 0, blur: "" })}
                 addLabel="Add photo"
                 render={(p, u) => (
                   <>
-                    <ImageField label="Photo" value={p.src} folder="photos" onChange={(v) => u({ src: v, width: 0, height: 0 })} />
-                    <SizeProbe src={p.src} width={p.width} height={p.height} onSize={sizePhoto} />
+                    <ImageField label="Photo" value={p.src} folder="photos" onChange={(v) => u({ src: v, width: 0, height: 0, blur: "" })} />
+                    <SizeProbe src={p.src} width={p.width} height={p.height} blur={p.blur} onFound={sizePhoto} />
                     <TextField label="Alt text" value={p.alt} onChange={(v) => u({ alt: v })} help="Describe what's in the photo" />
                     <TextField label="Title / caption" value={p.caption} onChange={(v) => u({ caption: v })} />
                     <TextArea label="The story" rows={3} value={p.story} onChange={(v) => u({ story: v })} help="A few lines shown beside the photo: where, when, what was happening." />
@@ -477,19 +478,42 @@ function Panel({ title, hint, children }: { title: string; hint: string; childre
   );
 }
 
-/** Reads a photo's pixel size in the browser once it loads. */
-function SizeProbe({ src, width, height, onSize }: { src: string; width: number; height: number; onSize: (src: string, w: number, h: number) => void }) {
-  useEffect(() => {
-    if (!src) return;
-    let live = true;
+const loadImage = (src: string) =>
+  new Promise<HTMLImageElement>((done, fail) => {
     const img = new window.Image();
-    img.onload = () => {
-      if (live && img.naturalWidth && (img.naturalWidth !== width || img.naturalHeight !== height)) onSize(src, img.naturalWidth, img.naturalHeight);
-    };
+    img.onload = () => done(img);
+    img.onerror = fail;
     img.src = src;
+  });
+
+function tinyCopy(img: HTMLImageElement) {
+  const scale = 20 / Math.max(img.naturalWidth, img.naturalHeight);
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+  canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+  canvas.getContext("2d")?.drawImage(img, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL("image/webp", 0.6);
+}
+
+/** Fills in a photo's pixel size and blurred preview once, when they're missing. Its line is always there, so the form doesn't move. */
+function SizeProbe({ src, width, height, blur, onFound }: { src: string; width: number; height: number; blur: string; onFound: (src: string, found: { width: number; height: number; blur: string }) => void }) {
+  useEffect(() => {
+    if (!src || (width && height && blur)) return;
+    let live = true;
+    (async () => {
+      const local = localCopy(src);
+      const full = local !== src || !width || !height ? await loadImage(local) : null;
+      const size = full ? { width: full.naturalWidth, height: full.naturalHeight } : { width, height };
+      let tiny = blur;
+      try {
+        // The resized copy comes from this site, so the browser lets us read it.
+        tiny = tinyCopy(full && (local !== src || src.startsWith("/")) ? full : await loadImage(`/_next/image?url=${encodeURIComponent(src)}&w=64&q=75`));
+      } catch {}
+      if (live && (size.width !== width || size.height !== height || tiny !== blur)) onFound(src, { ...size, blur: tiny });
+    })().catch(() => {});
     return () => {
       live = false;
     };
-  }, [src, width, height, onSize]);
-  return width && height ? <p className="-mt-2 font-mono text-xs text-faint">{width} × {height} px</p> : null;
+  }, [src, width, height, blur, onFound]);
+  return <p className="-mt-2 h-4 font-mono text-xs text-faint">{width && height ? `${width} × ${height} px` : ""}</p>;
 }

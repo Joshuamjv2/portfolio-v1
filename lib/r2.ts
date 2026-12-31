@@ -10,18 +10,36 @@ import { GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3
  * Create one R2 API token with "Object Read & Write" on just these two buckets.
  */
 export function r2Config() {
-  const accountId = process.env.R2_ACCOUNT_ID;
-  const accessKeyId = process.env.R2_ACCESS_KEY_ID;
-  const secretAccessKey = process.env.R2_SECRET_ACCESS_KEY;
-  const bucket = process.env.R2_BUCKET;
-  const dataBucket = process.env.R2_DATA_BUCKET;
-  const publicUrl = process.env.NEXT_PUBLIC_R2_PUBLIC_URL?.replace(/\/$/, "");
+  const accountId = process.env.R2_ACCOUNT_ID?.trim();
+  const accessKeyId = process.env.R2_ACCESS_KEY_ID?.trim();
+  const secretAccessKey = process.env.R2_SECRET_ACCESS_KEY?.trim();
+  const bucket = process.env.R2_BUCKET?.trim();
+  const dataBucket = process.env.R2_DATA_BUCKET?.trim();
+  const publicUrl = process.env.NEXT_PUBLIC_R2_PUBLIC_URL?.trim().replace(/\/$/, "");
   if (!accountId || !accessKeyId || !secretAccessKey || !bucket || !dataBucket || !publicUrl) return null;
   if (dataBucket === bucket) {
     console.error("[r2] R2_DATA_BUCKET must be a different, private bucket — refusing to store private data in the public media bucket.");
     return null;
   }
   return { accountId, accessKeyId, secretAccessKey, bucket, dataBucket, publicUrl };
+}
+
+/** What's stopping R2 from working, in plain words. Names only, never values. Empty when it's ready. Admin only. */
+export function r2Problem(): string {
+  const settings = {
+    R2_ACCOUNT_ID: process.env.R2_ACCOUNT_ID,
+    R2_ACCESS_KEY_ID: process.env.R2_ACCESS_KEY_ID,
+    R2_SECRET_ACCESS_KEY: process.env.R2_SECRET_ACCESS_KEY,
+    R2_BUCKET: process.env.R2_BUCKET,
+    R2_DATA_BUCKET: process.env.R2_DATA_BUCKET,
+    NEXT_PUBLIC_R2_PUBLIC_URL: process.env.NEXT_PUBLIC_R2_PUBLIC_URL,
+  };
+  const missing = Object.entries(settings)
+    .filter(([, value]) => !value?.trim())
+    .map(([name]) => name);
+  if (missing.length) return `Cloudflare R2 isn't connected. Missing: ${missing.join(", ")}. Add ${missing.length > 1 ? "them" : "it"} in Vercel, then redeploy.`;
+  if (settings.R2_BUCKET?.trim() === settings.R2_DATA_BUCKET?.trim()) return "R2_BUCKET and R2_DATA_BUCKET must be two different buckets. Fix it in Vercel, then redeploy.";
+  return "";
 }
 
 let client: S3Client | null = null;
@@ -35,6 +53,9 @@ export function r2() {
     endpoint: process.env.R2_ENDPOINT || `https://${cfg.accountId}.r2.cloudflarestorage.com`,
     forcePathStyle: Boolean(process.env.R2_ENDPOINT),
     credentials: { accessKeyId: cfg.accessKeyId, secretAccessKey: cfg.secretAccessKey },
+    // Without this the SDK signs upload links with the checksum of an empty file, and R2 rejects the real one.
+    requestChecksumCalculation: "WHEN_REQUIRED",
+    responseChecksumValidation: "WHEN_REQUIRED",
   });
   return { client, ...cfg };
 }
@@ -56,7 +77,7 @@ export async function readPrivateJson(key: string): Promise<unknown | null> {
 /** Writes a JSON document to the private data bucket, plus a timestamped backup under history/. */
 export async function writePrivateJson(key: string, data: unknown, { backup = true } = {}) {
   const store = r2();
-  if (!store) throw new Error("Cloudflare R2 isn't configured yet, so changes can't be saved. See the README.");
+  if (!store) throw new Error(r2Problem());
   const body = JSON.stringify(data, null, 2);
   const puts = [store.client.send(new PutObjectCommand({ Bucket: store.dataBucket, Key: key, Body: body, ContentType: "application/json" }))];
   if (backup) {

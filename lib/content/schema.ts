@@ -62,6 +62,7 @@ export const photoSchema = z.object({
   settings: text(80).default(""), // e.g. f/2.8 · 1/1000 s · ISO 200
   width: z.number().int().min(0).max(20000).default(0), // pixel size, so the page reserves space without cropping
   height: z.number().int().min(0).max(20000).default(0),
+  blur: z.string().max(3000).regex(/^$|^data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+/=]+$/).default(""), // tiny preview shown while loading
 });
 
 export const seriesSchema = z.object({
