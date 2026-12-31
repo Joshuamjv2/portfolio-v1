@@ -205,12 +205,22 @@ export default async function HomePage() {
           {profile.linkedin && <a href={profile.linkedin} target="_blank" rel="noopener noreferrer me" className="hover:text-accent">LinkedIn</a>}
           {profile.x && <a href={profile.x} target="_blank" rel="noopener noreferrer me" className="hover:text-accent">X</a>}
         </div>
-        <details className="group mt-6 max-w-[600px]">
-          <summary className="inline-flex min-h-11 cursor-pointer list-none items-center rounded-lg border border-line-3 px-4 text-[15px] font-semibold hover:border-fg/50 group-open:hidden [&::-webkit-details-marker]:hidden">
-            Write a message here
-          </summary>
-          <ContactForm />
-        </details>
+        {/* The form needs Resend. Until RESEND_API_KEY is set, the button opens the visitor's email app instead. */}
+        {process.env.RESEND_API_KEY ? (
+          <details className="group mt-6 max-w-[600px]">
+            <summary className="inline-flex min-h-11 cursor-pointer list-none items-center rounded-lg border border-line-3 px-4 text-[15px] font-semibold hover:border-fg/50 group-open:hidden [&::-webkit-details-marker]:hidden">
+              Write a message here
+            </summary>
+            <ContactForm />
+          </details>
+        ) : (
+          <a
+            href={`mailto:${profile.email}?subject=${encodeURIComponent(`Hello ${profile.shortName}`)}`}
+            className="mt-6 inline-flex min-h-11 items-center rounded-lg border border-line-3 px-4 text-[15px] font-semibold hover:border-fg/50"
+          >
+            Send me an email
+          </a>
+        )}
       </section>
     </main>
   );
