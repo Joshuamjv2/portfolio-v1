@@ -87,7 +87,7 @@ export default async function PhotographyHome() {
                 <Link href={`/photography/${s.slug}`} className="group flex flex-col gap-3.5">
                   <div className="aspect-[4/3] bg-[#F6F5F1] p-4">
                     <div className="relative h-full w-full">
-                      {s.cover && <PhotoImage photo={{ src: s.cover, alt: s.coverAlt, width: s.coverW, height: s.coverH }} sizes="(min-width: 1024px) 380px, 50vw" fit />}
+                      {s.cover && <PhotoImage photo={{ src: s.cover, alt: s.coverAlt, width: s.coverW, height: s.coverH, blur: s.coverBlur }} sizes="(min-width: 1024px) 380px, 50vw" fit />}
                     </div>
                   </div>
                   <div className="flex items-baseline justify-between gap-3">

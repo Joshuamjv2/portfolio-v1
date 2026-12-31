@@ -10,7 +10,7 @@ import { redirect } from "next/navigation";
 import { adminConfigured, createSession, destroySession, passwordMatches, requireAdmin } from "@/lib/auth";
 import { CONTENT_TAG, writeContent } from "@/lib/content/store";
 import { parseContent } from "@/lib/content/schema";
-import { r2 } from "@/lib/r2";
+import { r2, r2Problem } from "@/lib/r2";
 import { verifyTurnstile } from "@/lib/turnstile";
 import { absoluteUrl } from "@/lib/site";
 
@@ -79,7 +79,7 @@ export type UploadTicket = { ok: true; uploadUrl: string; publicUrl: string } | 
 export async function createUpload(input: { name: string; type: string; size: number; folder: "photos" | "blog" | "projects" | "music" }): Promise<UploadTicket> {
   await requireAdmin();
   const store = r2();
-  if (!store) return { ok: false, error: "Cloudflare R2 isn't configured yet. See the README." };
+  if (!store) return { ok: false, error: r2Problem() };
   const ext = ALLOWED.get(input.type);
   if (!ext) return { ok: false, error: "Use a JPG, PNG, WebP, AVIF or GIF image." };
   if (!(input.size > 0 && input.size <= MAX_BYTES)) return { ok: false, error: "Images must be under 15 MB." };

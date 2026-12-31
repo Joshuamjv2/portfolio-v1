@@ -18,7 +18,9 @@ const nextConfig: NextConfig = {
   partialPrefetching: true,
   poweredByHeader: false,
   images: {
-    formats: ["image/avif", "image/webp"],
+    formats: ["image/webp"], // much quicker to create than AVIF on the first visit
+    deviceSizes: [640, 828, 1080, 1280, 1600, 1920, 2560],
+    minimumCacheTTL: 31536000, // uploads never change under the same name, so keep resized copies for a year
     remotePatterns: r2 ? [{ protocol: r2.protocol.replace(":", "") as "https" | "http", hostname: r2.hostname }] : [],
   },
   experimental: {

@@ -23,7 +23,7 @@ export function seriesList(content: Content) {
       const photos = seriesPhotos(content, s.slug);
       const cover = s.cover || photos[0]?.src || "";
       const coverPhoto = photos.find((p) => p.src === cover);
-      return { ...s, cover, coverAlt: coverPhoto?.alt ?? s.title, count: photos.length, coverW: coverPhoto?.width ?? 0, coverH: coverPhoto?.height ?? 0 };
+      return { ...s, cover, coverAlt: coverPhoto?.alt ?? s.title, count: photos.length, coverW: coverPhoto?.width ?? 0, coverH: coverPhoto?.height ?? 0, coverBlur: coverPhoto?.blur ?? "" };
     })
     .filter((s) => s.count > 0 || s.cover);
 }

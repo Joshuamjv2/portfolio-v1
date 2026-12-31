@@ -297,6 +297,7 @@ export const defaultContent: Content = {
       settings: "",
       width: 1400,
       height: 1137,
+      blur: "data:image/webp;base64,UklGRq4AAABXRUJQVlA4IKIAAABwBACdASoUABAAPrVInkmnJCKhMAgA4BaJZwCAAGT1ruD1J2UBkMl1oU4tuAD+2rce/uWwWp+/v0W26rsuGIijF7i4rOVHmIAzKNB39206639+hoNyo8Stk5ifNaw5nn6LKg9/oneIA0sPLokqxP1jB38/uYffRTjQ4CnZtzi9HfLNCbU7WC4/t28gDMwKdn1OSnyXkiSCj4QpvYL2OvOGoAA=",
     },
   ],
   series: [{ slug: "karting", title: "Karting", description: "", cover: "" }],

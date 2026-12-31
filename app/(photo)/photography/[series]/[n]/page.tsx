@@ -1,12 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { PhotoImage } from "@/components/photo/PhotoImage";
+import { PhotoImage, PreloadPhotos } from "@/components/photo/PhotoImage";
 import { ViewerKeys } from "@/components/photo/ViewerKeys";
 import { getContent } from "@/lib/content/store";
 import type { Content } from "@/lib/content/schema";
 import { ALL, photoUrl, seriesPhotos, seriesTitle, viewerHref } from "@/lib/photography";
 import { absoluteUrl, jsonLd, siteUrl } from "@/lib/site";
+
+const STAGE_SIZES = "(min-width: 1440px) 1280px, 100vw";
 
 export const instant = false;
 
@@ -93,11 +95,14 @@ export default async function PhotoViewer({ params }: PageProps<"/photography/[s
 
       <div className="grid items-center gap-3 sm:grid-cols-[56px_1fr_56px]">
         <Arrow href={prev} dir="prev" className="hidden sm:flex" />
-        <figure className="flex min-w-0 justify-center">
-          <PhotoImage photo={photo} priority sizes="(min-width: 1440px) 1280px, 100vw" maxHeight="min(78vh, 1100px)" className="mx-auto" />
+        {/* Same size for every photo, so flipping through them never moves the page. */}
+        <figure className="relative h-[60svh] max-h-[1000px] min-w-0 sm:h-[74svh]">
+          <PhotoImage key={photo.src} photo={photo} priority sizes={STAGE_SIZES} fit />
         </figure>
         <Arrow href={next} dir="next" className="hidden sm:flex" />
       </div>
+
+      <PreloadPhotos photos={[photos[index + 1], photos[index - 1]]} sizes={STAGE_SIZES} />
 
       <div className="mt-4 flex justify-between sm:hidden">
         <Arrow href={prev} dir="prev" className="flex" />
