@@ -51,7 +51,9 @@ export async function saveContent(input: unknown): Promise<SaveResult> {
       const paths = [
         "/",
         "/blog",
-        ...content.posts.filter((p) => p.published).map((p) => `/blog/${p.slug}`),
+        ...content.posts.filter((p) => p.published).map((p) => (p.photoProject ? `/photography/${p.photoProject}/journal/${p.slug}` : `/blog/${p.slug}`)),
+        "/photography",
+        ...[...content.photoProjects, ...content.series].map((s) => `/photography/${s.slug}`),
         ...content.projects.map((p) => `/projects/${p.slug}`),
       ];
       for (const path of paths) {

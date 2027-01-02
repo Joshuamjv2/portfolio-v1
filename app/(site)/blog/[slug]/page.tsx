@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 import { Markdown } from "@/components/Markdown";
 import { ImageFrame } from "@/components/site/ui";
 import { getContent, publishedPosts } from "@/lib/content/store";
+import { articleHref, findProject } from "@/lib/photography";
 import { absoluteUrl, formatDate, jsonLd, readingTime, siteUrl } from "@/lib/site";
 
 // New slugs created from the admin render on their first visit (then stay cached),
@@ -50,7 +51,12 @@ export async function generateMetadata({ params }: PageProps<"/blog/[slug]">): P
 export default async function PostPage({ params }: PageProps<"/blog/[slug]">) {
   const { slug } = await params;
   const { post, posts, index, content } = await findPost(slug);
-  if (!post) notFound();
+  if (!post) {
+    // Moved into a photo project after being shared: send readers to its new home.
+    const moved = content.posts.find((p) => p.slug === slug && p.published && findProject(content, p.photoProject));
+    if (moved) permanentRedirect(articleHref(moved.photoProject, moved.slug));
+    notFound();
+  }
   const newer = posts[index - 1];
   const older = posts[index + 1];
   const url = absoluteUrl(`/blog/${post.slug}`);

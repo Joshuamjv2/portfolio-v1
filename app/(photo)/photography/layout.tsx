@@ -1,6 +1,7 @@
 import localFont from "next/font/local";
 import Link from "next/link";
 import { getContent } from "@/lib/content/store";
+import { projectCards, seriesCards } from "@/lib/photography";
 import { absoluteUrl } from "@/lib/site";
 
 const serif = localFont({
@@ -14,7 +15,8 @@ const serif = localFont({
 
 /** The photography site has its own look: always light, serif headings, photos on white. */
 export default async function PhotographyLayout({ children }: LayoutProps<"/photography">) {
-  const { profile, photography } = await getContent();
+  const content = await getContent();
+  const { profile, photography } = content;
   return (
     <div data-theme="light" className={`${serif.variable} min-h-screen bg-white text-[#141412]`} style={{ colorScheme: "light" }}>
       <a href="#photo-main" className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-[#141412] focus:px-4 focus:py-2 focus:text-white">
@@ -29,7 +31,8 @@ export default async function PhotographyLayout({ children }: LayoutProps<"/phot
             <span className="font-mono text-[11px] tracking-[0.08em] text-[#5C5E57] uppercase">Photography</span>
           </Link>
           <ul className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
-            <li><Link href="/photography#series" className="hover:text-[#C2410C]">Series</Link></li>
+            {projectCards(content).length > 0 && <li><Link href="/photography#projects" className="hover:text-[#C2410C]">Projects</Link></li>}
+            {seriesCards(content).length > 0 && <li><Link href="/photography#series" className="hover:text-[#C2410C]">Series</Link></li>}
             <li><Link href="/photography/all/1" className="hover:text-[#C2410C]">All photos</Link></li>
             <li><Link href="/photography#about" className="hover:text-[#C2410C]">About</Link></li>
             <li><Link href="/photography#contact" className="hover:text-[#C2410C]">Contact</Link></li>

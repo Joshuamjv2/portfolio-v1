@@ -54,7 +54,7 @@ export function PhotoCarousel({ photos, moreHref }: { photos: Photo[]; moreHref:
           {photos.map((p, n) => (
             <div key={n} aria-hidden={n !== i} className={`[grid-area:1/1] ${n === i ? "" : "invisible"}`}>
               <h3 className="text-lg font-semibold">{p.caption || "Untitled"}</h3>
-              {p.story && <p className="mt-3 leading-relaxed text-muted">{p.story}</p>}
+              {p.story && <p className="mt-3 leading-relaxed whitespace-pre-line text-muted">{p.story}</p>}
             </div>
           ))}
         </div>

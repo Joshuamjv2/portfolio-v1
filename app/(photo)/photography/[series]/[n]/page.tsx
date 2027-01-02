@@ -5,7 +5,7 @@ import { PhotoImage, PreloadPhotos } from "@/components/photo/PhotoImage";
 import { ViewerKeys } from "@/components/photo/ViewerKeys";
 import { getContent } from "@/lib/content/store";
 import type { Content } from "@/lib/content/schema";
-import { ALL, photoUrl, seriesPhotos, seriesTitle, viewerHref } from "@/lib/photography";
+import { ALL, collectionExists, findSeries, photoUrl, seriesPhotos, seriesTitle, viewerHref } from "@/lib/photography";
 import { absoluteUrl, jsonLd, siteUrl } from "@/lib/site";
 
 const STAGE_SIZES = "(min-width: 1440px) 1280px, 100vw";
@@ -15,14 +15,14 @@ export const instant = false;
 export async function generateStaticParams() {
   const content = await getContent();
   const params: { series: string; n: string }[] = [];
-  for (const slug of [ALL, ...content.series.map((s) => s.slug)]) {
+  for (const slug of [ALL, ...[...content.photoProjects, ...content.series].map((s) => s.slug)]) {
     seriesPhotos(content, slug).forEach((_, i) => params.push({ series: slug, n: String(i + 1) }));
   }
   return params.length ? params : [{ series: ALL, n: "__none__" }];
 }
 
 function find(content: Content, slug: string, n: string) {
-  if (slug !== ALL && !content.series.some((s) => s.slug === slug)) return null;
+  if (!collectionExists(content, slug)) return null;
   if (!/^\d+$/.test(n)) return null;
   const photos = seriesPhotos(content, slug);
   const index = Number(n) - 1;
@@ -38,9 +38,10 @@ export async function generateMetadata({ params }: PageProps<"/photography/[seri
   const { photo } = hit;
   const title = `${photo.caption || `Photo ${n}`} — ${seriesTitle(content, series)} · ${content.profile.name}`;
   const description = photo.story || photo.alt;
-  // The "all" copies point search engines at the series copy, so each photo is indexed once.
-  const ownSeries = series === ALL && photo.series ? photo.series : series;
-  const ownIndex = series === ALL && photo.series ? seriesPhotos(content, photo.series).indexOf(photo) : hit.index;
+  // The "all" and project copies point search engines at the series copy, so each photo is indexed once.
+  const home = findSeries(content, photo.series);
+  const ownSeries = home ? home.slug : series;
+  const ownIndex = home ? seriesPhotos(content, home.slug).indexOf(photo) : hit.index;
   return {
     title: { absolute: title },
     description,

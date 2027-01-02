@@ -70,6 +70,17 @@ export const seriesSchema = z.object({
   title: text(120),
   description: text(1200),
   cover: optionalUrl, // optional; defaults to the series' first photo
+  project: z.string().trim().max(120).default(""), // photo project slug, or "" when it stands alone
+  date: text(60).default(""), // e.g. 31 Dec 2026
+});
+
+/** A body of work holding several series, e.g. "Kampala Rave Scene" with one series per rave. */
+export const photoProjectSchema = z.object({
+  slug: slugSchema,
+  title: text(120),
+  description: text(2000),
+  cover: optionalUrl, // optional; defaults to the first photo inside
+  body: z.string().max(200_000).default(""), // the full write-up, in Markdown
 });
 
 export const photographySchema = z.object({
@@ -104,6 +115,7 @@ export const postSchema = z.object({
   published: z.boolean(),
   cover: optionalUrl,
   coverAlt: text(200),
+  photoProject: z.string().trim().max(120).default(""), // set: an article in that photo project, not a blog post
   seoTitle: text(120),
   seoDescription: text(300),
   body: z.string().max(200_000),
@@ -140,7 +152,8 @@ export const contentSchema = z.object({
   projects: z.array(projectSchema).max(40),
   toolbox: z.array(z.object({ group: text(60), items: z.array(text(60)).max(30) })).max(10),
   photos: z.array(photoSchema).max(500),
-  series: z.array(seriesSchema).max(60).default([]),
+  photoProjects: z.array(photoProjectSchema).max(60).default([]),
+  series: z.array(seriesSchema).max(300).default([]),
   photography: photographySchema.default({
     intro: "",
     about: "",
@@ -160,6 +173,7 @@ export type Project = z.infer<typeof projectSchema>;
 export type Post = z.infer<typeof postSchema>;
 export type Photo = z.infer<typeof photoSchema>;
 export type Series = z.infer<typeof seriesSchema>;
+export type PhotoProject = z.infer<typeof photoProjectSchema>;
 
 /** Throws a readable message listing the first few problems. */
 export function parseContent(input: unknown): Content {
@@ -175,12 +189,13 @@ export function parseContent(input: unknown): Content {
   for (const [name, list] of [
     ["project", content.projects],
     ["post", content.posts],
-    ["series", content.series],
+    ["photography page", [...content.photoProjects, ...content.series]], // they share /photography/…
   ] as const) {
     const seen = new Set<string>();
     for (const item of list) {
       if (seen.has(item.slug)) throw new Error(`Two ${name}s share the slug "${item.slug}"`);
       seen.add(item.slug);
+      if (name === "photography page" && item.slug === "all") throw new Error('The slug "all" is taken by the All photos page. Pick another one.');
     }
   }
   return content;
