@@ -5,7 +5,7 @@ Next.js 16 (App Router) on **Vercel**, with **Cloudflare R2** for content and ph
 - `/` — homepage (hero with live demo, experience, projects, toolbox, photos, music, books, blog, contact)
 - `/projects/[slug]` — case studies
 - `/blog`, `/blog/[slug]`, `/blog/rss.xml` — blog
-- `/photography`, `/photography/[series]`, `/photography/[series]/[n]` — a separate photography portfolio with its own light look, series, and a full-photo viewer (← → keys flip, Esc closes). `/photos` redirects here. It can move to a subdomain later (see below).
+- `/photography`, `/photography/[series]`, `/photography/[series]/[n]` — a separate photography portfolio with its own light look, projects that hold several series (e.g. Kampala Rave Scene, one series per rave), and a full-photo viewer (← → keys flip, Esc closes). `/photos` redirects here. It can move to a subdomain later (see below).
 - `/admin` — dashboard to edit **everything**, write blog posts and upload images
 - `/admin/workout` — your private guided workout (signed-in only, never indexed); `/admin/workout/plan` for the 12-week overview, `/admin/workout/edit` to change equipment, exercises and phases or regenerate the plan with AI
 
@@ -113,3 +113,11 @@ After that, the subdomain serves the photography pages, `yourdomain.com/photogra
 ## Workout area
 
 Only you can open it (it needs the admin sign-in), and it's never indexed. Open `/admin/workout` on your phone: it picks today's session from the 12-week plan, walks you through each exercise with a drawing of the start and finish position, times your rests, and keeps the screen awake. Use the week button to do any week's routine just for today, move the whole plan to another week, or restart the current week. Edit equipment, exercises and phases at `/admin/workout/edit`; the "Regenerate with AI" tab gives you a prompt to paste into any AI chat and imports the answer after checking it.
+
+## Photo projects, series and articles
+
+- **Project** (e.g. Kampala Rave Scene) → `/photography/kampala-rave-scene`: cover, write-up with a contents list, pictures series by series, then a Journal.
+- **Series** (one event) → `/photography/warehouse-night`. Put it in a project, or leave it on its own.
+- **Article** → `/photography/<project>/journal/<article>`. Write it under **Admin → Blog & articles** and set "Where it appears" to the project. It stays out of the blog and its RSS feed.
+
+Pictures in any write-up: `![what it shows](link "Caption")`. Neighbouring lines sit side by side; an empty line between them keeps them apart. The editor's **Upload pictures** and **From my photos** buttons write this for you.

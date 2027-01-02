@@ -126,7 +126,21 @@ body {
 .prose-post li + li { margin-top: 0.4em; }
 .prose-post li::marker { color: var(--accent); }
 .prose-post blockquote { border-left: 2px solid var(--accent); padding-left: 1.1em; color: var(--muted); font-style: italic; }
-.prose-post img { border-radius: 14px; border: 1px solid var(--line-2); width: 100%; height: auto; }
+.prose-post img { border-radius: 8px; }
+.prose-post p img { display: inline-block; max-width: 100%; height: auto; }
+.prose-post .md-pictures { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 1rem; margin-block: 2em; }
+.prose-post .md-figure { flex: 1 1 100%; min-width: 0; }
+.prose-post .md-figure a { display: block; }
+.prose-post figcaption { margin-top: 0.6em; font-size: 0.875rem; line-height: 1.5; color: var(--muted-2); }
+
+/* Photography write-ups: serif headings, a comfortable text width, and pictures that run wider than the words. */
+.prose-photo { font-size: 1.125rem; }
+.prose-photo > :not(.md-pictures):not(pre):not(table) { max-width: 42rem; }
+.prose-photo h2, .prose-photo h3, .prose-photo h4 { font-family: var(--font-instrument), Georgia, serif; font-weight: 400; letter-spacing: 0; }
+.prose-photo h2 { font-size: 2rem; }
+.prose-photo h3 { font-size: 1.5rem; }
+.prose-photo > :first-child { margin-top: 0; }
+.prose-photo img { border-radius: 0; }
 .prose-post hr { border-color: var(--line); margin: 2.5em 0; }
 .prose-post :not(pre) > code { font-family: var(--font-jetbrains); font-size: 0.88em; background: var(--panel); border: 1px solid var(--line-2); border-radius: 6px; padding: 0.12em 0.4em; color: var(--fg); }
 .prose-post pre { font-family: var(--font-jetbrains); font-size: 0.88rem; line-height: 1.7; background: var(--panel-2); border: 1px solid var(--line-2); border-radius: 14px; padding: 1.1em 1.3em; overflow-x: auto; }

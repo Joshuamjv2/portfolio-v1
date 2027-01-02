@@ -3,11 +3,12 @@
 import { useCallback, useEffect, useMemo, useState, useTransition } from "react";
 import { logout, saveContent } from "@/app/admin/actions";
 import type { Content } from "@/lib/content/schema";
-import { BlogEditor } from "./BlogEditor";
+import { BlogEditor, newPost } from "./BlogEditor";
+import { MarkdownEditor } from "./MarkdownEditor";
 import { ImageField, LinesField, ListEditor, SelectField, slugify, TextArea, TextField, Toggle, localCopy } from "./fields";
 
 const TABS = [
-  { id: "blog", label: "Blog" },
+  { id: "blog", label: "Blog & articles" },
   { id: "profile", label: "Profile & hero" },
   { id: "seo", label: "SEO" },
   { id: "stats", label: "Highlights" },
@@ -66,7 +67,40 @@ export function Dashboard({ initial, r2Problem }: { initial: Content; r2Problem:
       setContent((c) => ({ ...c, photos: c.photos.map((p) => (p.src === src ? { ...p, ...found } : p)) })),
     [],
   );
+  const [startPost, setStartPost] = useState<number | null>(null);
+  const openPost = (index: number) => {
+    setStartPost(index);
+    setTab("blog");
+    window.scrollTo({ top: 0 });
+  };
+  const projectName = (slug: string) => content.photoProjects.find((p) => p.slug === slug)?.title;
   const seriesOptions = ["", ...content.series.map((x) => x.slug)];
+  const seriesNames = { "": "None", ...Object.fromEntries(content.series.map((x) => [x.slug, [projectName(x.project), x.title].filter(Boolean).join(" › ")])) };
+  const projectOptions = ["", ...content.photoProjects.map((x) => x.slug)];
+  const projectNames = { "": "None (stands alone)", ...Object.fromEntries(content.photoProjects.map((x) => [x.slug, x.title])) };
+
+  /** Renames a photo project or series and keeps everything inside it attached. New ones take their web address from the title. */
+  const renameCollection = (kind: "photoProjects" | "series", index: number, change: { title?: string; slug?: string }) =>
+    setContent((c) => {
+      const old = c[kind][index];
+      const isNew = !initial[kind].some((x) => x.slug === old.slug);
+      let slug = change.slug ?? (isNew && change.title ? slugify(change.title) : old.slug);
+      if (change.slug === undefined) {
+        const taken = new Set(["all", ...c.photoProjects.map((x) => x.slug), ...c.series.map((x) => x.slug)].filter((x) => x !== old.slug));
+        const base = slug || old.slug;
+        slug = base;
+        for (let n = 2; taken.has(slug); n++) slug = `${base}-${n}`;
+      }
+      const next = { ...c, [kind]: c[kind].map((x, i) => (i === index ? { ...x, title: change.title ?? x.title, slug } : x)) } as Content;
+      if (slug !== old.slug) {
+        if (kind === "series") next.photos = next.photos.map((p) => (p.series === old.slug ? { ...p, series: slug } : p));
+        else {
+          next.series = next.series.map((x) => (x.project === old.slug ? { ...x, project: slug } : x));
+          next.posts = next.posts.map((x) => (x.photoProject === old.slug ? { ...x, photoProject: slug } : x));
+        }
+      }
+      return next;
+    });
   const profile = content.profile;
   const setProfile = (patch: Partial<Content["profile"]>) => set("profile", { ...profile, ...patch });
 
@@ -140,7 +174,7 @@ export function Dashboard({ initial, r2Problem }: { initial: Content; r2Problem:
         <section className="min-w-0">
           {tab === "blog" && (
             <Panel title="Blog" hint="Write in Markdown. Drafts stay private until you switch them to published and save.">
-              <BlogEditor posts={content.posts} onChange={(v) => set("posts", v)} />
+              <BlogEditor posts={content.posts} onChange={(v) => set("posts", v)} photos={content.photos} projects={content.photoProjects} start={startPost} />
             </Panel>
           )}
 
@@ -352,17 +386,17 @@ export function Dashboard({ initial, r2Problem }: { initial: Content; r2Problem:
                   <>
                     <ImageField label="Photo" value={p.src} folder="photos" onChange={(v) => u({ src: v, width: 0, height: 0, blur: "" })} />
                     <SizeProbe src={p.src} width={p.width} height={p.height} blur={p.blur} onFound={sizePhoto} />
-                    <TextField label="Alt text" value={p.alt} onChange={(v) => u({ alt: v })} help="Describe what's in the photo" />
-                    <TextField label="Title / caption" value={p.caption} onChange={(v) => u({ caption: v })} />
-                    <TextArea label="The story" rows={3} value={p.story} onChange={(v) => u({ story: v })} help="A few lines shown beside the photo: where, when, what was happening." />
+                    <TextField label="Title" value={p.caption} onChange={(v) => u({ caption: v })} help={p.src && !p.caption ? "Add a title, or it shows as “Untitled”." : undefined} />
+                    <TextArea label="Description" rows={3} value={p.story} onChange={(v) => u({ story: v })} help="A few lines shown with the photo: where, when, what was happening." />
                     <div className="grid gap-4 sm:grid-cols-3">
-                      <SelectField label="Series" value={p.series} options={seriesOptions} onChange={(v) => u({ series: v })} />
+                      <SelectField label="Series" value={p.series} options={seriesOptions} names={seriesNames} onChange={(v) => u({ series: v })} />
                       <TextField label="Place" value={p.place} onChange={(v) => u({ place: v })} />
                       <TextField label="Year" value={p.year} onChange={(v) => u({ year: v })} />
                       <TextField label="Camera" value={p.camera} onChange={(v) => u({ camera: v })} />
                       <TextField label="Lens" value={p.lens} onChange={(v) => u({ lens: v })} />
                       <TextField label="Settings" value={p.settings} placeholder="f/2.8 · 1/1000 s · ISO 200" onChange={(v) => u({ settings: v })} />
                     </div>
+                    <TextField label="Alt text (optional)" value={p.alt} onChange={(v) => u({ alt: v })} help="What's visible in the photo, for people who can't see it. Not shown on the page. Uses the title if left empty." />
                   </>
                 )}
               />
@@ -382,37 +416,77 @@ export function Dashboard({ initial, r2Problem }: { initial: Content; r2Problem:
                   <TextField label="Contact line" value={content.photography.contactLine} onChange={(v) => set("photography", { ...content.photography, contactLine: v })} />
                 </div>
               </Panel>
-              <Panel title="Series" hint="Group photos into sets. Pick a photo's series on the Photos tab. The first photo is the cover unless you choose one.">
+              <Panel title="Projects" hint="A bigger body of work that holds several series. For example: Kampala Rave Scene, with one series for each rave. Each project gets its own page.">
+                <ListEditor
+                  items={content.photoProjects}
+                  onChange={(v) => set("photoProjects", v)}
+                  max={60}
+                  title={(x) => `${x.title} · ${content.series.filter((y) => y.project === x.slug).length} series`}
+                  make={() => ({ slug: freeSlug("project", content), title: "New project", description: "", cover: "", body: "" })}
+                  addLabel="Add project"
+                  render={(x, u) => {
+                    const index = content.photoProjects.indexOf(x);
+                    return (
+                      <>
+                        <div className="grid gap-4 sm:grid-cols-2">
+                          <TextField label="Project title" value={x.title} onChange={(title) => renameCollection("photoProjects", index, { title })} />
+                          <TextField label="Web address" value={x.slug} onChange={(v) => renameCollection("photoProjects", index, { slug: slugify(v) })} help={`/photography/${x.slug}`} />
+                        </div>
+                        <TextArea label="Short introduction" rows={3} value={x.description} onChange={(v) => u({ description: v })} help="One or two lines beside the title. The full story goes below." />
+                        <ImageField label="Cover (optional)" value={x.cover} folder="photos" onChange={(v) => u({ cover: v })} help="Shown large at the top. Leave empty to use the first photo inside." />
+                        <MarkdownEditor label="The story" title={x.title} value={x.body} onChange={(body) => u({ body })} photos={content.photos} folder="photos" />
+                        <div className="rounded-xl border border-line-2 p-4">
+                          <p className="text-sm font-medium">Articles in this project</p>
+                          <ul className="mt-2 flex flex-col gap-1 text-sm text-muted">
+                            {content.posts.map((a, n) =>
+                              a.photoProject === x.slug ? (
+                                <li key={n}>
+                                  <button type="button" onClick={() => openPost(n)} className="text-left hover:text-accent">
+                                    {a.title} · {a.published ? a.date : "draft"}
+                                  </button>
+                                </li>
+                              ) : null,
+                            )}
+                          </ul>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              set("posts", [...content.posts, newPost(x.slug)]);
+                              openPost(content.posts.length);
+                            }}
+                            className="mt-3 rounded-lg border border-line-3 px-3 py-2 text-sm hover:border-fg/40"
+                          >
+                            + Write an article
+                          </button>
+                        </div>
+                      </>
+                    );
+                  }}
+                />
+              </Panel>
+              <Panel title="Series" hint="One set of photos, such as a single event. Put it inside a project, or leave it on its own. Then pick each photo's series on the Photos tab.">
                 <ListEditor
                   items={content.series}
                   onChange={(v) => set("series", v)}
-                  max={60}
-                  title={(x) => `${x.title} · ${content.photos.filter((p) => p.series === x.slug).length} photos`}
-                  make={() => ({ slug: `series-${content.series.length + 1}`, title: "New series", description: "", cover: "" })}
+                  max={300}
+                  title={(x) => `${seriesNames[x.slug as keyof typeof seriesNames] ?? x.title} · ${content.photos.filter((p) => p.series === x.slug).length} photos`}
+                  make={() => ({ slug: freeSlug("series", content), title: "New series", description: "", cover: "", project: "", date: "" })}
                   addLabel="Add series"
-                  render={(x, u) => (
-                    <>
-                      <div className="grid gap-4 sm:grid-cols-2">
-                        <TextField label="Title" value={x.title} onChange={(v) => u({ title: v })} />
-                        <TextField
-                          label="URL slug"
-                          value={x.slug}
-                          onChange={(v) => {
-                            const slug = slugify(v);
-                            // Keep photos attached when the slug changes.
-                            setContent((c) => ({
-                              ...c,
-                              series: c.series.map((s) => (s.slug === x.slug ? { ...s, slug } : s)),
-                              photos: c.photos.map((p) => (p.series === x.slug ? { ...p, series: slug } : p)),
-                            }));
-                          }}
-                          help={`/photography/${x.slug}`}
-                        />
-                      </div>
-                      <TextArea label="Description" rows={3} value={x.description} onChange={(v) => u({ description: v })} />
-                      <ImageField label="Cover (optional)" value={x.cover} folder="photos" onChange={(v) => u({ cover: v })} help="Leave empty to use the series' first photo." />
-                    </>
-                  )}
+                  render={(x, u) => {
+                    const index = content.series.indexOf(x);
+                    return (
+                      <>
+                        <div className="grid gap-4 sm:grid-cols-2">
+                          <TextField label="Series title" value={x.title} onChange={(title) => renameCollection("series", index, { title })} />
+                          <SelectField label="Project" value={projectName(x.project) ? x.project : ""} options={projectOptions} names={projectNames} onChange={(v) => u({ project: v })} />
+                          <TextField label="Date (optional)" value={x.date} placeholder="31 Dec 2026" onChange={(v) => u({ date: v })} />
+                          <TextField label="Web address" value={x.slug} onChange={(v) => renameCollection("series", index, { slug: slugify(v) })} help={`/photography/${x.slug}`} />
+                        </div>
+                        <TextArea label="Series description" rows={3} value={x.description} onChange={(v) => u({ description: v })} />
+                        <ImageField label="Cover (optional)" value={x.cover} folder="photos" onChange={(v) => u({ cover: v })} help="Leave empty to use the series' first photo." />
+                      </>
+                    );
+                  }}
                 />
               </Panel>
             </>
@@ -476,6 +550,14 @@ function Panel({ title, hint, children }: { title: string; hint: string; childre
       {children}
     </div>
   );
+}
+
+/** A web address no photo project or series uses yet. */
+function freeSlug(base: string, c: Content) {
+  const taken = new Set([...c.photoProjects, ...c.series].map((x) => x.slug));
+  let n = 1;
+  while (taken.has(`${base}-${n}`)) n++;
+  return `${base}-${n}`;
 }
 
 const loadImage = (src: string) =>

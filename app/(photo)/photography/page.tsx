@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { CollectionGrid } from "@/components/photo/CollectionCard";
 import { PhotoImage } from "@/components/photo/PhotoImage";
 import { getContent } from "@/lib/content/store";
-import { ALL, photoMeta, photoUrl, seriesList, viewerHref } from "@/lib/photography";
+import { ALL, photoMeta, photoUrl, projectCards, seriesCards, viewerHref } from "@/lib/photography";
 import { absoluteUrl, jsonLd, siteUrl } from "@/lib/site";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -29,7 +30,8 @@ export default async function PhotographyHome() {
   const content = await getContent();
   const { profile, photography, photos } = content;
   const featured = photos[0];
-  const series = seriesList(content);
+  const projects = projectCards(content);
+  const series = seriesCards(content);
   const latest = photos.slice(0, 12);
   const columns = [0, 1, 2].map((c) => latest.map((p, i) => ({ p, i })).filter((_, i) => i % 3 === c));
 
@@ -39,7 +41,7 @@ export default async function PhotographyHome() {
     name: `Photography by ${profile.name}`,
     url: photoUrl("/photography"),
     author: { "@type": "Person", "@id": `${siteUrl}/#person`, name: profile.name, url: siteUrl },
-    hasPart: series.map((s) => ({ "@type": "ImageGallery", name: s.title, url: photoUrl(`/photography/${s.slug}`) })),
+    hasPart: [...projects, ...series].map((s) => ({ "@type": "ImageGallery", name: s.title, url: photoUrl(`/photography/${s.slug}`) })),
   };
 
   return (
@@ -63,7 +65,7 @@ export default async function PhotographyHome() {
               Featured{featured.series ? ` · ${content.series.find((s) => s.slug === featured.series)?.title ?? ""}` : ""}
             </p>
             <h2 className="font-serif text-[26px] leading-[1.1] md:text-[30px]">{featured.caption || "Untitled"}</h2>
-            {featured.story && <p className="text-[#4D4F48]">{featured.story}</p>}
+            {featured.story && <p className="whitespace-pre-line text-[#4D4F48]">{featured.story}</p>}
             {(photoMeta(featured) || featured.place || featured.year) && (
               <p className="font-mono text-xs text-[#5C5E57]">{[featured.place, featured.year, photoMeta(featured)].filter(Boolean).join(" · ")}</p>
             )}
@@ -78,28 +80,17 @@ export default async function PhotographyHome() {
         <p className="pb-20 text-[#4D4F48]">Photos are on the way.</p>
       )}
 
+      {projects.length > 0 && (
+        <section id="projects" className="scroll-mt-6 pb-16 md:pb-20">
+          <Heading title="Projects" note="Longer stories, told over several series" />
+          <CollectionGrid items={projects} />
+        </section>
+      )}
+
       {series.length > 0 && (
         <section id="series" className="scroll-mt-6 pb-16 md:pb-20">
           <Heading title="Series" note="Grouped sets of photos, each with its own page" />
-          <ul className="grid gap-8 sm:grid-cols-2 lg:grid-cols-3">
-            {series.map((s) => (
-              <li key={s.slug}>
-                <Link href={`/photography/${s.slug}`} className="group flex flex-col gap-3.5">
-                  <div className="aspect-[4/3] bg-[#F6F5F1] p-4">
-                    <div className="relative h-full w-full">
-                      {s.cover && <PhotoImage photo={{ src: s.cover, alt: s.coverAlt, width: s.coverW, height: s.coverH, blur: s.coverBlur }} sizes="(min-width: 1024px) 380px, 50vw" fit />}
-                    </div>
-                  </div>
-                  <div className="flex items-baseline justify-between gap-3">
-                    <h3 className="font-serif text-2xl leading-none group-hover:text-[#C2410C]">{s.title}</h3>
-                    <span className="font-mono text-xs text-[#5C5E57]">
-                      {s.count} photo{s.count === 1 ? "" : "s"}
-                    </span>
-                  </div>
-                </Link>
-              </li>
-            ))}
-          </ul>
+          <CollectionGrid items={series} />
         </section>
       )}
 
@@ -114,7 +105,12 @@ export default async function PhotographyHome() {
                     <Link href={viewerHref(ALL, i)} aria-label={`Open ${p.caption || p.alt}`}>
                       <PhotoImage photo={p} sizes="(min-width: 1024px) 400px, 100vw" />
                     </Link>
-                    {p.caption && <figcaption className="mt-2 text-[13px] text-[#5C5E57]">{p.caption}</figcaption>}
+                    {(p.caption || p.story) && (
+                      <figcaption className="mt-3">
+                        {p.caption && <span className="block font-serif text-xl leading-tight">{p.caption}</span>}
+                        {p.story && <span className="mt-1 line-clamp-3 text-sm text-[#5C5E57]">{p.story}</span>}
+                      </figcaption>
+                    )}
                   </figure>
                 ))}
               </div>

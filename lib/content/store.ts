@@ -12,7 +12,9 @@ export async function getContent(): Promise<Content> {
   "use cache";
   cacheTag(CONTENT_TAG);
   cacheLife("max");
-  return readContentUncached();
+  const content = await readContentUncached();
+  // Photos without alt text use their title, so screen readers and Google always get something.
+  return { ...content, photos: content.photos.map((p) => (p.alt ? p : { ...p, alt: p.caption || "Photograph" })) };
 }
 
 export async function readContentUncached(): Promise<Content> {
@@ -32,5 +34,10 @@ export async function writeContent(content: Content) {
 }
 
 // Helpers used across pages
+/** Blog posts. Articles written for a photo project live with that project instead. */
 export const publishedPosts = (c: Content) =>
-  c.posts.filter((p) => p.published).sort((a, b) => b.date.localeCompare(a.date));
+  c.posts.filter((p) => p.published && !p.photoProject).sort((a, b) => b.date.localeCompare(a.date));
+
+/** Published articles in a photo project, newest first. */
+export const projectArticles = (c: Content, project: string) =>
+  c.posts.filter((p) => p.published && p.photoProject === project).sort((a, b) => b.date.localeCompare(a.date));

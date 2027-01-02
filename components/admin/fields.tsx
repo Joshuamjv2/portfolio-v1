@@ -139,14 +139,14 @@ export function Toggle({ label, checked, onChange, help }: { label: string; chec
   );
 }
 
-export function SelectField({ label, value, options, onChange }: { label: string; value: string; options: string[]; onChange: (v: string) => void }) {
+export function SelectField({ label, value, options, onChange, names = {}, help }: { label: string; value: string; options: string[]; onChange: (v: string) => void; names?: Record<string, string>; help?: string }) {
   return (
-    <Field label={label}>
+    <Field label={label} help={help}>
       {(id) => (
         <select id={id} value={value} onChange={(e) => onChange(e.target.value)} className={inputCls}>
           {options.map((o) => (
             <option key={o} value={o}>
-              {o}
+              {names[o] ?? o}
             </option>
           ))}
         </select>

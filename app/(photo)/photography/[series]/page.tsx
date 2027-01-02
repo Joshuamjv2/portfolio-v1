@@ -1,24 +1,26 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { PhotoImage } from "@/components/photo/PhotoImage";
+import { Gallery } from "@/components/photo/Gallery";
+import { ProjectStory } from "@/components/photo/ProjectStory";
 import { getContent } from "@/lib/content/store";
-import { ALL, photoUrl, seriesPhotos, seriesTitle, viewerHref } from "@/lib/photography";
+import { ALL, collectionExists, findProject, findSeries, photoUrl, projectOf, seriesCards, seriesPhotos, seriesTitle, viewerHref } from "@/lib/photography";
 import { absoluteUrl, jsonLd, siteUrl } from "@/lib/site";
 
-export const instant = false; // new series render on first visit
+export const instant = false; // new projects and series render on first visit
 
+/** Serves photo projects (a grid of their series) and single series (a grid of photos). */
 export async function generateStaticParams() {
-  const { series } = await getContent();
-  return [{ series: ALL }, ...series.map((s) => ({ series: s.slug }))];
+  const { series, photoProjects } = await getContent();
+  return [{ series: ALL }, ...[...photoProjects, ...series].map((s) => ({ series: s.slug }))];
 }
 
 export async function generateMetadata({ params }: PageProps<"/photography/[series]">): Promise<Metadata> {
   const { series: slug } = await params;
   const content = await getContent();
   const photos = seriesPhotos(content, slug);
-  if (slug !== ALL && !content.series.some((s) => s.slug === slug)) return { title: "Not found", robots: { index: false } };
-  const s = content.series.find((x) => x.slug === slug);
+  if (!collectionExists(content, slug)) return { title: "Not found", robots: { index: false } };
+  const s = findProject(content, slug) ?? findSeries(content, slug);
   const title = `${seriesTitle(content, slug)} — Photography by ${content.profile.name}`;
   const description = s?.description || `${photos.length} photographs by ${content.profile.name}.`;
   return {
@@ -32,19 +34,25 @@ export async function generateMetadata({ params }: PageProps<"/photography/[seri
 export default async function SeriesPage({ params }: PageProps<"/photography/[series]">) {
   const { series: slug } = await params;
   const content = await getContent();
-  if (slug !== ALL && !content.series.some((s) => s.slug === slug)) notFound();
+  if (!collectionExists(content, slug)) notFound();
   const photos = seriesPhotos(content, slug);
-  const s = content.series.find((x) => x.slug === slug);
-  const others = content.series.filter((x) => x.slug !== slug && seriesPhotos(content, x.slug).length > 0);
+  const project = findProject(content, slug);
+  const s = project ?? findSeries(content, slug);
+  const parent = project ? undefined : projectOf(content, findSeries(content, slug));
+  const inside = project ? seriesCards(content, project.slug) : [];
+  const date = project ? "" : findSeries(content, slug)?.date;
+  const others = project ? [] : seriesCards(content, parent?.slug).filter((x) => x.slug !== slug);
 
   const structured = {
     "@context": "https://schema.org",
-    "@type": "ImageGallery",
+    "@type": project ? "CollectionPage" : "ImageGallery",
     name: seriesTitle(content, slug),
     description: s?.description || undefined,
     url: photoUrl(`/photography/${slug}`),
     author: { "@type": "Person", "@id": `${siteUrl}/#person`, name: content.profile.name },
-    image: photos.map((p, i) => ({ "@type": "ImageObject", contentUrl: absoluteUrl(p.src), name: p.caption || undefined, url: photoUrl(viewerHref(slug, i)) })),
+    isPartOf: parent ? { "@type": "CollectionPage", name: parent.title, url: photoUrl(`/photography/${parent.slug}`) } : undefined,
+    hasPart: project ? inside.map((x) => ({ "@type": "ImageGallery", name: x.title, url: photoUrl(`/photography/${x.slug}`) })) : undefined,
+    image: project ? undefined : photos.map((p, i) => ({ "@type": "ImageObject", contentUrl: absoluteUrl(p.src), name: p.caption || undefined, url: photoUrl(viewerHref(slug, i)) })),
   };
 
   return (
@@ -52,6 +60,12 @@ export default async function SeriesPage({ params }: PageProps<"/photography/[se
       <script type="application/ld+json" dangerouslySetInnerHTML={jsonLd(structured)} />
       <nav aria-label="Breadcrumb" className="pt-8 font-mono text-xs text-[#5C5E57]">
         <Link href="/photography" className="hover:text-[#C2410C]">← Photography</Link>
+        {parent && (
+          <>
+            {" / "}
+            <Link href={`/photography/${parent.slug}`} className="hover:text-[#C2410C]">{parent.title}</Link>
+          </>
+        )}
       </nav>
       <header className="flex flex-wrap items-end justify-between gap-6 pt-6 pb-10">
         <div>
@@ -60,30 +74,25 @@ export default async function SeriesPage({ params }: PageProps<"/photography/[se
             <span className="text-[#C2410C]">.</span>
           </h1>
           <p className="mt-3 font-mono text-xs text-[#5C5E57]">
+            {date && `${date} · `}
+            {project && `${inside.length} series · `}
             {photos.length} photo{photos.length === 1 ? "" : "s"}
           </p>
         </div>
         {s?.description && <p className="max-w-[460px] whitespace-pre-line text-[#4D4F48]">{s.description}</p>}
       </header>
 
-      {photos.length === 0 ? (
+      {project ? (
+        <ProjectStory content={content} project={project} />
+      ) : photos.length === 0 ? (
         <p className="text-[#4D4F48]">No photos in this series yet.</p>
       ) : (
-        <ul className="columns-1 gap-8 sm:columns-2 lg:columns-3">
-          {photos.map((p, i) => (
-            <li key={i} className="mb-8 break-inside-avoid">
-              <Link href={viewerHref(slug, i)} className="group block" aria-label={`Open ${p.caption || p.alt}`}>
-                <PhotoImage photo={p} sizes="(min-width: 1024px) 400px, (min-width: 640px) 50vw, 100vw" priority={i < 3} />
-                {p.caption && <p className="mt-2 text-[13px] text-[#5C5E57] group-hover:text-[#C2410C]">{p.caption}</p>}
-              </Link>
-            </li>
-          ))}
-        </ul>
+        <Gallery photos={photos} series={slug} eager={3} />
       )}
 
       {others.length > 0 && (
         <aside className="mt-16 border-t border-[#141412] pt-4">
-          <h2 className="mb-4 font-serif text-3xl">More series</h2>
+          <h2 className="mb-4 font-serif text-3xl">{parent ? `More from ${parent.title}` : "More series"}</h2>
           <ul className="flex flex-wrap gap-x-8 gap-y-2">
             {others.map((o) => (
               <li key={o.slug}>

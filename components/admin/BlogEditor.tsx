@@ -1,25 +1,13 @@
 "use client";
 
-import { useRef, useState } from "react";
-import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
-import type { Post } from "@/lib/content/schema";
-import { ImageField, slugify, TextArea, TextField, Toggle, uploadImage } from "./fields";
-
-const FORMATS: [string, string, string, string][] = [
-  ["H2", "\n## ", "", "Heading"],
-  ["H3", "\n### ", "", "Heading"],
-  ["B", "**", "**", "bold"],
-  ["I", "_", "_", "italic"],
-  ["Link", "[", "](https://)", "text"],
-  ["• List", "\n- ", "", "item"],
-  ["Quote", "\n> ", "", "quote"],
-  ["Code", "\n```ts\n", "\n```\n", "code"],
-];
+import { useState } from "react";
+import type { Photo, PhotoProject, Post } from "@/lib/content/schema";
+import { ImageField, SelectField, slugify, TextArea, TextField, Toggle } from "./fields";
+import { MarkdownEditor } from "./MarkdownEditor";
 
 const today = () => new Date().toISOString().slice(0, 10);
 
-export const newPost = (): Post => ({
+export const newPost = (photoProject = ""): Post => ({
   slug: `new-post-${Math.random().toString(36).slice(2, 7)}`,
   title: "New post",
   excerpt: "",
@@ -28,14 +16,15 @@ export const newPost = (): Post => ({
   published: false,
   cover: "",
   coverAlt: "",
+  photoProject,
   seoTitle: "",
   seoDescription: "",
   body: "",
 });
 
-export function BlogEditor({ posts, onChange }: { posts: Post[]; onChange: (p: Post[]) => void }) {
+export function BlogEditor({ posts, onChange, photos, projects, start }: { posts: Post[]; onChange: (p: Post[]) => void; photos: Photo[]; projects: PhotoProject[]; start: number | null }) {
   const sorted = [...posts].map((p, i) => ({ p, i })).sort((a, b) => b.p.date.localeCompare(a.p.date));
-  const [selected, setSelected] = useState<number | null>(sorted[0]?.i ?? null);
+  const [selected, setSelected] = useState<number | null>(start ?? sorted[0]?.i ?? null);
   const post = selected !== null ? posts[selected] : null;
 
   const update = (patch: Partial<Post>) => {
@@ -70,6 +59,7 @@ export function BlogEditor({ posts, onChange }: { posts: Post[]; onChange: (p: P
                   <span className={p.published ? "text-live" : "text-faint"}>{p.published ? "published" : "draft"}</span>
                   <span className="text-faint">{p.date}</span>
                 </span>
+                {p.photoProject && <span className="mt-0.5 block truncate text-xs text-muted">{projects.find((x) => x.slug === p.photoProject)?.title ?? "Project was removed"}</span>}
               </button>
             </li>
           ))}
@@ -80,6 +70,8 @@ export function BlogEditor({ posts, onChange }: { posts: Post[]; onChange: (p: P
         <PostForm
           key={selected}
           post={post}
+          photos={photos}
+          projects={projects}
           update={update}
           onDelete={() => {
             if (!confirm(`Delete “${post.title}”? This takes effect when you save.`)) return;
@@ -95,26 +87,11 @@ export function BlogEditor({ posts, onChange }: { posts: Post[]; onChange: (p: P
   );
 }
 
-function PostForm({ post, update, onDelete, slugTaken }: { post: Post; update: (p: Partial<Post>) => void; onDelete: () => void; slugTaken: (s: string) => boolean }) {
-  const [tab, setTab] = useState<"write" | "preview" | "split">("split");
+function PostForm({ post, photos, projects, update, onDelete, slugTaken }: { post: Post; photos: Photo[]; projects: PhotoProject[]; update: (p: Partial<Post>) => void; onDelete: () => void; slugTaken: (s: string) => boolean }) {
   const [autoSlug, setAutoSlug] = useState(post.slug.startsWith("new-post-"));
-  const [uploading, setUploading] = useState(false);
-  const bodyRef = useRef<HTMLTextAreaElement>(null);
-  const fileRef = useRef<HTMLInputElement>(null);
 
-  const insert = (before: string, after = "", placeholder = "") => {
-    const el = bodyRef.current;
-    if (!el) return;
-    const { selectionStart: s, selectionEnd: e, value } = el;
-    const selectedText = value.slice(s, e) || placeholder;
-    const next = value.slice(0, s) + before + selectedText + after + value.slice(e);
-    update({ body: next });
-    requestAnimationFrame(() => {
-      el.focus();
-      el.setSelectionRange(s + before.length, s + before.length + selectedText.length);
-    });
-  };
-
+  const path = post.photoProject ? `/photography/${post.photoProject}/journal/${post.slug}` : `/blog/${post.slug}`;
+  const missing = post.photoProject && !projects.some((x) => x.slug === post.photoProject);
   const seoTitle = post.seoTitle || post.title;
   const seoDesc = post.seoDescription || post.excerpt;
 
@@ -124,7 +101,7 @@ function PostForm({ post, update, onDelete, slugTaken }: { post: Post; update: (
         <Toggle label={post.published ? "Published" : "Draft"} help={post.published ? "Visible on the site after you save" : "Only you can see this"} checked={post.published} onChange={(v) => update({ published: v })} />
         <div className="flex gap-2">
           {post.published && (
-            <a href={`/blog/${post.slug}`} target="_blank" rel="noopener noreferrer" className="rounded-lg border border-line-3 px-3 py-2 text-sm hover:border-fg/40">
+            <a href={path} target="_blank" rel="noopener noreferrer" className="rounded-lg border border-line-3 px-3 py-2 text-sm hover:border-fg/40">
               View live ↗
             </a>
           )}
@@ -134,6 +111,16 @@ function PostForm({ post, update, onDelete, slugTaken }: { post: Post; update: (
         </div>
       </div>
 
+      {(projects.length > 0 || post.photoProject) && (
+        <SelectField
+          label="Where it appears"
+          value={post.photoProject}
+          options={["", ...projects.map((x) => x.slug), ...(missing ? [post.photoProject] : [])]}
+          names={{ "": "Blog", ...Object.fromEntries(projects.map((x) => [x.slug, `Photo project: ${x.title}`])), ...(missing ? { [post.photoProject]: "Project was removed: choose another" } : {}) }}
+          onChange={(v) => update({ photoProject: v })}
+          help={post.photoProject ? "Shown in this project's Journal on your photography site, not in the blog." : "Choose a photo project to make this one of its articles."}
+        />
+      )}
       <TextField
         label="Title"
         value={post.title}
@@ -144,7 +131,7 @@ function PostForm({ post, update, onDelete, slugTaken }: { post: Post; update: (
           <TextField
             label="URL slug"
             value={post.slug}
-            help={slugTaken(post.slug) ? "⚠ Another post already uses this slug" : `yoursite.com/blog/${post.slug}`}
+            help={slugTaken(post.slug) ? "⚠ Another post already uses this slug" : path}
             onChange={(v) => {
               setAutoSlug(false);
               update({ slug: slugify(v) });
@@ -162,67 +149,7 @@ function PostForm({ post, update, onDelete, slugTaken }: { post: Post; update: (
       <ImageField label="Cover image (optional)" value={post.cover} folder="blog" onChange={(v) => update({ cover: v })} />
       {post.cover && <TextField label="Cover alt text" value={post.coverAlt} onChange={(v) => update({ coverAlt: v })} help="Describe the image for screen readers and Google Images" />}
 
-      {/* Editor */}
-      <div className="overflow-hidden rounded-xl border border-line-2">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-panel px-3 py-2">
-          <div className="flex flex-wrap gap-1" role="toolbar" aria-label="Formatting">
-            {FORMATS.map(([label, before, after, placeholder]) => (
-              <button key={label} type="button" onClick={() => insert(before, after, placeholder)} className="rounded-md px-2.5 py-1.5 font-mono text-xs text-muted hover:bg-raised hover:text-fg">
-                {label}
-              </button>
-            ))}
-            <button type="button" disabled={uploading} onClick={() => fileRef.current?.click()} className="rounded-md px-2.5 py-1.5 font-mono text-xs text-muted hover:bg-raised hover:text-fg disabled:opacity-50">
-              {uploading ? "Uploading…" : "Image"}
-            </button>
-            <input
-              ref={fileRef}
-              type="file"
-              accept="image/jpeg,image/png,image/webp,image/avif,image/gif"
-              className="hidden"
-              onChange={async (e) => {
-                const file = e.target.files?.[0];
-                e.target.value = "";
-                if (!file) return;
-                setUploading(true);
-                try {
-                  const url = await uploadImage(file, "blog");
-                  insert(`\n![`, `](${url})\n`, "Describe the image");
-                } catch (err) {
-                  alert(err instanceof Error ? err.message : "Upload failed");
-                } finally {
-                  setUploading(false);
-                }
-              }}
-            />
-          </div>
-          <div className="flex gap-1 rounded-lg border border-line bg-ink p-0.5" role="tablist" aria-label="Editor view">
-            {(["write", "split", "preview"] as const).map((t) => (
-              <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className={`rounded-md px-2.5 py-1 text-xs capitalize ${tab === t ? "bg-fg text-ink" : "text-muted"}`}>
-                {t}
-              </button>
-            ))}
-          </div>
-        </div>
-        <div className={`grid ${tab === "split" ? "lg:grid-cols-2" : ""}`}>
-          {tab !== "preview" && (
-            <textarea
-              ref={bodyRef}
-              aria-label="Post body (Markdown)"
-              value={post.body}
-              onChange={(e) => update({ body: e.target.value })}
-              placeholder="Write in Markdown…"
-              className="min-h-[520px] resize-y bg-ink p-4 font-mono text-sm leading-relaxed text-fg focus:outline-none"
-            />
-          )}
-          {tab !== "write" && (
-            <div className="prose-post max-h-[720px] min-h-[520px] overflow-y-auto border-line bg-ink/60 p-6 lg:border-l">
-              <h1 className="mb-6 font-display text-3xl font-semibold text-fg">{post.title}</h1>
-              <ReactMarkdown remarkPlugins={[remarkGfm]}>{post.body || "_Nothing written yet._"}</ReactMarkdown>
-            </div>
-          )}
-        </div>
-      </div>
-      <p className="font-mono text-xs text-faint">{post.body.trim() ? post.body.trim().split(/\s+/).length : 0} words · Markdown supported</p>
+      <MarkdownEditor label="Writing" title={post.title} value={post.body} onChange={(body) => update({ body })} photos={photos} folder="blog" />
 
       {/* SEO */}
       <details className="rounded-xl border border-line-2 bg-panel p-4" open>
@@ -234,7 +161,7 @@ function PostForm({ post, update, onDelete, slugTaken }: { post: Post; update: (
             <p className={`text-xs ${seoDesc.length > 160 ? "text-accent-2" : "text-faint"}`}>{seoDesc.length}/160 characters recommended · falls back to the excerpt</p>
           </div>
           <div className="rounded-lg bg-white p-4 font-sans">
-            <p className="text-xs text-[#4d5156]">yoursite.com › blog › {post.slug}</p>
+            <p className="text-xs text-[#4d5156]">yoursite.com{path.replaceAll("/", " › ")}</p>
             <p className="mt-1 truncate text-lg text-[#1a0dab]">{seoTitle}</p>
             <p className="line-clamp-2 text-sm text-[#4d5156]">{seoDesc || "Add an excerpt so Google has something to show here."}</p>
           </div>
